@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>민채의 테트리스 - Adachi Rei Protocol</title>
+    <style>
+        :root {
+            --rei-orange: #FF8C00;
+            --rei-white: #F0F0F0;
+            --rei-dark: #1A1A1A;
+            --rei-gray: #4A4A4A;
+            --accent-blue: #00D1FF;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: var(--rei-dark);
+            color: var(--rei-white);
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        /* 사인파 배경 애니메이션 */
+        .wave-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.15;
+            pointer-events: none;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 450px;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            padding: 15px;
+            border-left: 2px solid var(--rei-orange);
+            border-right: 2px solid var(--rei-orange);
+        }
+
+        .header {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid var(--rei-gray);
+            padding-bottom: 10px;
+        }
+
+        .rei-title {
+            color: var(--rei-orange);
+            font-size: 24px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            text-shadow: 0 0 10px var(--rei-orange);
+            text-align: center;
+        }
+
+        .rei-subtitle {
+            font-size: 10px;
+            opacity: 0.7;
+            text-transform: uppercase;
+        }
+
+        .stats-container {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .stat-box {
+            background: rgba(255, 140, 0, 0.1);
+            border: 1px solid var(--rei-orange);
+            padding: 5px 15px;
+            border-radius: 4px;
+            flex: 1;
+            margin: 0 5px;
+            text-align: center;
+        }
+
+        .stat-label { font-size: 10px; color: var(--rei-orange); }
+        .stat-value { font-size: 18px; font-weight: bold; }
+
+        /* 게임 본체 */
+        .game-frame {
+            position: relative;
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.5);
+            margin: 10px 0;
+            border: 1px solid var(--rei-gray);
+        }
+
+        canvas {
+            background: #000;
+            box-shadow: 0 0 20px rgba(255, 140, 0, 0.2);
+            image-rendering: pixelated;
+        }
+
+        /* 컨트롤러 - 아다치 레이 컬러 */
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            padding-bottom: 20px;
+        }
+
+        .btn {
+            background: var(--rei-gray);
+            border: 2px solid var(--rei-white);
+            color: var(--rei-white);
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            border-radius: 8px;
+            box-shadow: 4px 4px 0px var(--rei-orange);
+            cursor: pointer;
+        }
+
+        .btn:active {
+            transform: translate(2px, 2px);
+            box-shadow: 1px 1px 0px var(--rei-orange);
+            background: var(--rei-orange);
+        }
+
+        .btn-special {
+            background: var(--rei-orange);
+            color: var(--rei-dark);
+            font-weight: bold;
+        }
+
+        /* 게임오버 */
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(26, 26, 26, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            border: 2px solid var(--rei-orange);
+        }
+
+        .restart-btn {
+            margin-top: 20px;
+            padding: 10px 30px;
+            background: transparent;
+            border: 2px solid var(--rei-orange);
+            color: var(--rei-orange);
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .restart-btn:hover {
+            background: var(--rei-orange);
+            color: var(--rei-dark);
+        }
+
+        .instruction {
+            font-size: 10px;
+            color: var(--rei-gray);
+            margin-top: 5px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<canvas class="wave-bg" id="waveCanvas"></canvas>
+
+<div class="container">
+    <div class="header">
+        <div class="rei-title">민채의 테트리스</div>
+        <div class="rei-subtitle">Humanoid Robot Project [TETRIS Protocol]</div>
+        <div class="stats-container">
+            <div class="stat-box">
+                <div class="stat-label">SYNC</div>
+                <div id="score" class="stat-value">0%</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">FREQ</div>
+                <div id="level" class="stat-value">1.0</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="game-frame">
+        <canvas id="tetris"></canvas>
+        <div id="overlay">
+            <h1 style="color: var(--rei-orange); letter-spacing: 5px;">PROTOCOL FAILED</h1>
+            <p>SYNC RATE: <span id="final-score">0</span>%</p>
+            <button class="restart-btn" onclick="game.reset()">RE-INITIALIZE</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="btn" id="left">◀</div>
+        <div class="btn btn-special" id="rotate">ROTATE</div>
+        <div class="btn" id="right">▶</div>
+        <div></div>
+        <div class="btn" id="down">▼</div>
+        <div></div>
+    </div>
+    <div class="instruction">PC 사용 시 방향키(↑회전, ←↓→이동)로 조작 가능</div>
+</div>
+
+<script>
+/** * Minchae's Adachi Rei Tetris Protocol
+ * Modified: Faster level up (Every 2 lines / 20 score)
+ */
+const COLORS = [
+    null,
+    '#FF8C00', // Orange (Adachi Hair)
+    '#F0F0F0', // White (Adachi Body)
+    '#4A4A4A', // Gray (Mechanical)
+    '#00D1FF', // Blue (Accent)
+    '#FF4D00', // Deep Orange
+    '#A0A0A0', // Silver
+    '#FFB347'  // Light Orange
+];
+
+const PIECES = 'ILJOTSZ';
+
+class AdachiTetris {
+    constructor() {
+        this.canvas = document.getElementById('tetris');
+        this.ctx = this.canvas.getContext('2d');
+        this.setupCanvas();
+        this.reset();
+        this.listen();
+    }
+
+    setupCanvas() {
+        const scale = 20;
+        this.canvas.width = 200;
+        this.canvas.height = 400;
+        this.ctx.scale(scale, scale);
+    }
+
+    reset() {
+        this.arena = Array.from({length: 20}, () => Array(10).fill(0));
+        this.score = 0;
+        this.level = 1.0;
+        this.gameOver = false;
+        document.getElementById('overlay').style.display = 'none';
+        this.playerReset();
+        this.updateStats();
+        this.lastTime = 0;
+        this.dropCounter = 0;
+        this.dropInterval = 1000;
+        this.run();
+    }
+
+    createPiece(type) {
+        if (type === 'I') return [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]];
+        if (type === 'T') return [[0,2,0],[2,2,2],[0,0,0]];
+        if (type === 'O') return [[3,3],[3,3]];
+        if (type === 'L') return [[0,4,0],[0,4,0],[0,4,4]];
+        if (type === 'J') return [[0,5,0],[0,5,0],[5,5,0]];
+        if (type === 'S') return [[0,6,6],[6,6,0],[0,0,0]];
+        if (type === 'Z') return [[7,7,0],[0,7,7],[0,0,0]];
+    }
+
+    playerReset() {
+        const type = PIECES[Math.floor(Math.random() * PIECES.length)];
+        this.player = {
+            pos: { x: 3, y: 0 },
+            matrix: this.createPiece(type),
+            color: (Math.floor(Math.random() * 7) + 1)
+        };
+        if (this.collide()) {
+            this.gameOver = true;
+            document.getElementById('final-score').innerText = this.score;
+            document.getElementById('overlay').style.display = 'flex';
+        }
+    }
+
+    collide() {
+        const [m, o] = [this.player.matrix, this.player.pos];
+        for (let y = 0; y < m.length; ++y) {
+            for (let x = 0; x < m[y].length; ++x) {
+                if (m[y][x] !== 0 && (this.arena[y + o.y] && this.arena[y + o.y][x + o.x]) !== 0) return true;
+            }
+        }
+        return false;
+    }
+
+    merge() {
+        this.player.matrix.forEach((row, y) => {
+            row.forEach((val, x) => {
+                if (val !== 0) this.arena[y + this.player.pos.y][x + this.player.pos.x] = this.player.color;
+            });
+        });
+    }
+
+    rotate(matrix) {
+        for (let y = 0; y < matrix.length; ++y) {
+            for (let x = 0; x < y; ++x) [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+        }
+        matrix.forEach(row => row.reverse());
+    }
+
+    playerRotate() {
+        const pos = this.player.pos.x;
+        let offset = 1;
+        this.rotate(this.player.matrix);
+        while (this.collide()) {
+            this.player.pos.x += offset;
+            offset = -(offset + (offset > 0 ? 1 : -1));
+            if (offset > this.player.matrix[0].length) {
+                this.rotate(this.player.matrix); // roll back
+                this.player.pos.x = pos;
+                return;
+            }
+        }
+    }
+
+    playerDrop() {
+        this.player.pos.y++;
+        if (this.collide()) {
+            this.player.pos.y--;
+            this.merge();
+            this.playerReset();
+            this.sweep();
+            this.updateStats();
+        }
+        this.dropCounter = 0;
+    }
+
+    sweep() {
+        let rowCount = 1;
+        outer: for (let y = this.arena.length - 1; y >= 0; --y) {
+            for (let x = 0; x < this.arena[y].length; ++x) {
+                if (this.arena[y][x] === 0) continue outer;
+            }
+            const row = this.arena.splice(y, 1)[0].fill(0);
+            this.arena.unshift(row);
+            this.score += 10; // Each row is 10 points
+            y++;
+        }
+    }
+
+    updateStats() {
+        document.getElementById('score').innerText = this.score + '%';
+        // Every 20 points (2 lines), increase level by 0.1
+        this.level = 1.0 + (Math.floor(this.score / 20) * 0.1);
+        document.getElementById('level').innerText = this.level.toFixed(1);
+        
+        // Speed up drop interval based on level
+        this.dropInterval = Math.max(100, 1000 - (this.level - 1.0) * 500);
+    }
+
+    draw() {
+        this.ctx.fillStyle = '#000';
+        this.ctx.fillRect(0, 0, 10, 20);
+        
+        // Grid lines (Rei Protocol style)
+        this.ctx.strokeStyle = '#111';
+        this.ctx.lineWidth = 0.05;
+        for(let i=0; i<10; i++) {
+            this.ctx.beginPath(); this.ctx.moveTo(i,0); this.ctx.lineTo(i,20); this.ctx.stroke();
+        }
+
+        this.drawMatrix(this.arena, {x:0, y:0});
+        this.drawMatrix(this.player.matrix, this.player.pos, this.player.color);
+    }
+
+    drawMatrix(matrix, offset, colorId = null) {
+        matrix.forEach((row, y) => {
+            row.forEach((val, x) => {
+                if (val !== 0) {
+                    const cid = colorId || val;
+                    this.ctx.fillStyle = COLORS[cid];
+                    this.ctx.fillRect(x + offset.x + 0.05, y + offset.y + 0.05, 0.9, 0.9);
+                    
+                    // Mechanical highlight
+                    this.ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                    this.ctx.fillRect(x + offset.x + 0.1, y + offset.y + 0.1, 0.3, 0.1);
+                }
+            });
+        });
+    }
+
+    run(time = 0) {
+        if (this.gameOver) return;
+        const dt = time - this.lastTime;
+        this.lastTime = time;
+        this.dropCounter += dt;
+        if (this.dropCounter > this.dropInterval) this.playerDrop();
+        this.draw();
+        requestAnimationFrame((t) => this.run(t));
+    }
+
+    listen() {
+        const btn = (id, fn) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); });
+            el.addEventListener('mousedown', (e) => { e.preventDefault(); fn(); });
+        };
+        btn('left', () => { this.player.pos.x--; if(this.collide()) this.player.pos.x++; });
+        btn('right', () => { this.player.pos.x++; if(this.collide()) this.player.pos.x--; });
+        btn('rotate', () => this.playerRotate());
+        btn('down', () => this.playerDrop());
+
+        // 방향키 이벤트
+        document.addEventListener('keydown', event => {
+            if (this.gameOver) return;
+            
+            if (event.keyCode === 37) { // Left
+                this.player.pos.x--;
+                if(this.collide()) this.player.pos.x++;
+            } else if (event.keyCode === 39) { // Right
+                this.player.pos.x++;
+                if(this.collide()) this.player.pos.x--;
+            } else if (event.keyCode === 40) { // Down
+                this.playerDrop();
+            } else if (event.keyCode === 38) { // Up (Rotate)
+                this.playerRotate();
+            }
+        });
+    }
+}
+
+// 사인파 배경
+const wCanvas = document.getElementById('waveCanvas');
+const wCtx = wCanvas.getContext('2d');
+let waveOffset = 0;
+
+function drawWave() {
+    wCanvas.width = window.innerWidth;
+    wCanvas.height = window.innerHeight;
+    wCtx.clearRect(0,0,wCanvas.width, wCanvas.height);
+    wCtx.beginPath();
+    wCtx.strokeStyle = '#FF8C00';
+    wCtx.lineWidth = 2;
+    for(let x=0; x<wCanvas.width; x++) {
+        const y = wCanvas.height/2 + Math.sin(x*0.02 + waveOffset) * 50;
+        if(x===0) wCtx.moveTo(x,y); else wCtx.lineTo(x,y);
+    }
+    wCtx.stroke();
+    waveOffset += 0.05;
+    requestAnimationFrame(drawWave);
+}
+
+const game = new AdachiTetris();
+drawWave();
+</script>
+</body>
+</html>
